@@ -1,0 +1,347 @@
+﻿<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نقشه آفلاین ایران</title>
+    <link rel="stylesheet" href="/libs/leaflet.css" />
+    <script src="/libs/leaflet.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a1a;
+            overflow: hidden;
+        }
+
+        #map {
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .info-box {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.85);
+            color: #fff;
+            padding: 15px 20px;
+            border-radius: 8px;
+            z-index: 1000;
+            font-size: 14px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            border: 1px solid #444;
+            direction: rtl;
+        }
+
+            .info-box div {
+                margin: 5px 0;
+            }
+
+            .info-box strong {
+                color: #4CAF50;
+            }
+
+        .help-btn, .reset-btn {
+            position: absolute;
+            z-index: 1000;
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            border-radius: 50px;
+            cursor: pointer;
+            font-size: 16px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+            transition: all 0.3s;
+        }
+
+        .help-btn {
+            bottom: 80px;
+            right: 20px;
+            background: #2196F3;
+        }
+
+            .help-btn:hover {
+                background: #1976D2;
+            }
+
+        .reset-btn {
+            bottom: 20px;
+            right: 20px;
+            background: #FF5722;
+        }
+
+            .reset-btn:hover {
+                background: #E64A19;
+            }
+
+        .help-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            z-index: 2000;
+            text-align: center;
+        }
+
+            .help-overlay.active {
+                display: block;
+            }
+
+        .help-content {
+            background: #2c2c2c;
+            padding: 40px;
+            border-radius: 15px;
+            max-width: 600px;
+            color: #fff;
+            direction: rtl;
+            text-align: right;
+            margin: 100px auto;
+        }
+
+            .help-content h2 {
+                color: #4CAF50;
+                margin-bottom: 20px;
+                font-size: 24px;
+            }
+
+            .help-content p {
+                line-height: 1.8;
+                margin-bottom: 15px;
+                font-size: 16px;
+            }
+
+            .help-content button {
+                margin-top: 20px;
+                background: #4CAF50;
+                color: white;
+                border: none;
+                padding: 12px 30px;
+                border-radius: 8px;
+                cursor: pointer;
+                font-size: 16px;
+            }
+
+                .help-content button:hover {
+                    background: #45a049;
+                }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+
+    <div class="info-box" id="infoBox">
+        <div><strong>عرض جغرافیایی:</strong> <span id="lat">--</span></div>
+        <div><strong>طول جغرافیایی:</strong> <span id="lng">--</span></div>
+        <div><strong>زوم:</strong> <span id="zoom">--</span></div>
+    </div>
+
+    <button class="help-btn" onclick="toggleHelp()" tabindex="1">
+        راهنما (I)
+    </button>
+
+    <button class="reset-btn" onclick="resetView()" tabindex="2">
+        بازنشانی نما
+    </button>
+
+    <div class="help-overlay" id="helpOverlay">
+        <div class="help-content">
+            <h2>راهنمای کنترل نقشه</h2>
+            <p><strong>کلیدهای جهت‌دار (↑↓←→):</strong> حرکت در نقشه</p>
+            <p><strong>+ / - (Volume Up/Down)(PageUp/PageDown):</strong> زوم In/Out</p>
+            <p><strong>Enter/OK:</strong> نمایش مختصات مرکز</p>
+            <p><strong>ESC/Back:</strong> بازگشت به نمای ایران</p>
+            <p><strong>I/Info:</strong> نمایش/مخفی کردن راهنما</p>
+            <p><strong>Tab:</strong> جابجایی بین دکمه‌ها</p>
+            <p style="margin-top: 20px; color: #4CAF50;">
+                <strong>نکته:</strong> برای بهترین تجربه با ریموت، از کلیدهای جهت‌دار و Volume استفاده کنید.
+            </p>
+            <button onclick="toggleHelp()" autofocus>بستن (Enter)</button>
+        </div>
+    </div>
+
+    <script>
+        var IRAN_CENTER = [32.4279, 53.688];
+        var IRAN_MAX_BOUNDS = [
+            [24.5, 43.5],
+            [40.5, 64.0]
+        ];
+
+        var map = L.map('map', {
+            center: IRAN_CENTER,
+            zoom: 6,
+            minZoom: 5,
+            maxZoom: 18,
+            maxBounds: IRAN_MAX_BOUNDS,
+            maxBoundsViscosity: 1.0,
+            zoomControl: true,
+            keyboard: true,
+            scrollWheelZoom: true
+        });
+
+        // ⬇️ فقط این خط تغییر کرد!
+        L.tileLayer('/tile/{z}/{x}/{y}', {
+            attribution: '© OpenStreetMap',
+            maxZoom: 18,
+            minZoom: 5,
+            tileSize: 256,
+            errorTileUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+        }).addTo(map);
+
+        function updateInfo() {
+            var center = map.getCenter();
+            document.getElementById('lat').innerHTML = center.lat.toFixed(6);
+            document.getElementById('lng').innerHTML = center.lng.toFixed(6);
+            document.getElementById('zoom').innerHTML = map.getZoom();
+        }
+
+        map.on('move', updateInfo);
+        map.on('zoom', updateInfo);
+        updateInfo();
+
+        var centerMarker = null;
+        function showCenterCoordinates() {
+            var center = map.getCenter();
+
+            if (centerMarker) {
+                map.removeLayer(centerMarker);
+            }
+
+            centerMarker = L.marker(center).addTo(map)
+                .bindPopup(
+                    '<div style="direction: rtl; text-align: right;">' +
+                    '<strong>مختصات:</strong><br>' +
+                    'عرض: ' + center.lat.toFixed(6) + '<br>' +
+                    'طول: ' + center.lng.toFixed(6) + '<br>' +
+                    'زوم: ' + map.getZoom() +
+                    '</div>'
+                ).openPopup();
+
+            setTimeout(function () {
+                if (centerMarker) {
+                    map.removeLayer(centerMarker);
+                    centerMarker = null;
+                }
+            }, 3000);
+        }
+
+        function resetView() {
+            map.setView(IRAN_CENTER, 6);
+        }
+
+        function toggleHelp() {
+            var overlay = document.getElementById('helpOverlay');
+            var current = overlay.className;
+            if (current.indexOf('active') !== -1) {
+                overlay.className = current.replace(' active', '');
+            } else {
+                overlay.className += ' active';
+            }
+        }
+
+        document.onkeydown = function (e) {
+            e = e || window.event;
+            var key = e.key || e.keyCode;
+            var step = 100;
+
+            switch (key) {
+                case 'ArrowUp':
+                case 38:
+                    e.preventDefault();
+                    map.panBy([0, -step]);
+                    break;
+                case 'ArrowDown':
+                case 40:
+                    e.preventDefault();
+                    map.panBy([0, step]);
+                    break;
+                case 'ArrowLeft':
+                case 37:
+                    e.preventDefault();
+                    map.panBy([-step, 0]);
+                    break;
+                case 'ArrowRight':
+                case 39:
+                    e.preventDefault();
+                    map.panBy([step, 0]);
+                    break;
+                case 'PageUp':
+                case 'AudioVolumeUp':
+                case '+':
+                case 107:
+                    e.preventDefault();
+                    map.zoomIn();
+                    break;
+                case 'PageDown':
+                case 'AudioVolumeDown':
+                case '-':
+                case 109:
+                    e.preventDefault();
+                    map.zoomOut();
+                    break;
+                case 'Enter':
+                case 13:
+                    e.preventDefault();
+                    var overlay = document.getElementById('helpOverlay');
+                    if (overlay.className.indexOf('active') !== -1) {
+                        toggleHelp();
+                    } else {
+                        showCenterCoordinates();
+                    }
+                    break;
+                case 'Escape':
+                case 27:
+                case 'Backspace':
+                case 8:
+                    e.preventDefault();
+                    var overlay = document.getElementById('helpOverlay');
+                    if (overlay.className.indexOf('active') !== -1) {
+                        toggleHelp();
+                    } else {
+                        resetView();
+                    }
+                    break;
+                case 'i':
+                case 'I':
+                case 73:
+                    e.preventDefault();
+                    toggleHelp();
+                    break;
+            }
+        };
+
+        var touchStartX = 0;
+        var touchStartY = 0;
+
+        document.ontouchstart = function (e) {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+        };
+
+        document.ontouchend = function (e) {
+            var touchEndX = e.changedTouches[0].clientX;
+            var touchEndY = e.changedTouches[0].clientY;
+            var diffX = touchStartX - touchEndX;
+            var diffY = touchStartY - touchEndY;
+
+            if (Math.abs(diffX) > Math.abs(diffY)) {
+                if (diffX > 50) map.panBy([100, 0]);
+                else if (diffX < -50) map.panBy([-100, 0]);
+            } else {
+                if (diffY > 50) map.panBy([0, 100]);
+                else if (diffY < -50) map.panBy([0, -100]);
+            }
+        };
+
+        console.log('✅ نقشه آفلاین ایران آماده برای WebViewهای ES4!');
+    </script>
+</body>
+</html>

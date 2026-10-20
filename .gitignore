@@ -1,0 +1,25 @@
+# .NET build output
+**/bin/
+**/obj/
+
+# Visual Studio and user-specific files
+.vs/
+**/*.user
+**/*.suo
+
+# Local publish profiles and generated deployment metadata
+**/Properties/PublishProfiles/
+
+# Runtime-generated tile cache
+**/TileCache/
+
+# Local logs and environment overrides
+*.log
+appsettings.Local.json
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.idea/
+.dotnet-home/
+.dotnet-home/
