@@ -23,3 +23,6 @@ Thumbs.db
 .idea/
 .dotnet-home/
 .dotnet-home/
+
+# Local editor/tool settings
+.claude/
