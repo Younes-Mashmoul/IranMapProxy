@@ -1,49 +1,65 @@
-# IranMapProxy
+# IranMapProxy — Caching Map Tile Server
 
-یک سرویس سبک ASP.NET Core برای نمایش نقشه ایران با رابط کاربری فارسی و کش‌کردن تایل‌های OpenStreetMap روی دیسک.
+A lightweight ASP.NET Core service that serves an interactive map of Iran and caches OpenStreetMap tiles on disk, so maps keep loading fast — and keep working — on networks with slow, filtered or unreliable internet access.
 
-## امکانات
+> 🇮🇷 Persian documentation: [README.fa.md](README.fa.md)
 
-- نمایش نقشه ایران با Leaflet و رابط راست‌به‌چپ
-- دریافت تایل‌ها از سرورهای OpenStreetMap در صورت نبودن در کش
-- کش محلی تایل‌ها در مسیر `TileCache/{z}/{x}/{y}.png`
-- سه بار تلاش مجدد برای خطاهای موقت شبکه
-- API برای سلامت سرویس، آمار کش و پاک‌کردن کش
+## Why
 
-## نیازمندی‌ها
+On internal networks (hotels, offices, field sites) internet access to tile servers is often slow or intermittent. IranMapProxy sits between your map clients and OpenStreetMap: the first request for a tile is fetched upstream and saved locally; every later request is served straight from disk.
 
-- .NET SDK 9 یا جدیدتر
-- دسترسی اینترنت برای دریافت تایل‌هایی که در کش محلی وجود ندارند
+## Features
 
-## اجرا
+- **On-demand tile caching** — `TileCache/{z}/{x}/{y}.png`, created automatically
+- **Resilient upstream fetching** — load-spread across OSM `a/b/c` servers, 3 retries with backoff, 10 s timeout
+- **Graceful failure** — returns a transparent tile instead of breaking the map when a tile can't be fetched
+- **Input validation** — rejects invalid zoom/coordinates (zoom 0–18)
+- **Ops endpoints** — health check, cache statistics, cache clear
+- **Built-in viewer** — Leaflet map with an RTL Persian UI, served from `wwwroot`
+
+## Architecture
+
+```
+Browser / Leaflet ──GET /tile/z/x/y──▶ IranMapProxy (ASP.NET Core)
+                                           │
+                         cache hit ◀───────┤ TileCache/z/x/y.png
+                                           │
+                         cache miss ──────▶ {a|b|c}.tile.openstreetmap.org
+                                           │   (retry ×3, then save to disk)
+```
+
+## API
+
+| Route | Method | Description |
+|---|---|---|
+| `/` | GET | Map viewer |
+| `/tile/{z}/{x}/{y}` | GET | Map tile (served from cache, fetched on miss) |
+| `/health` | GET | Health check |
+| `/api/cache-stats` | GET | Number and total size of cached tiles |
+| `/api/clear-cache` | DELETE | Clear the tile cache |
+
+## Tech stack
+
+C# · .NET 9 · ASP.NET Core Minimal APIs · `IHttpClientFactory` · Leaflet.js
+
+## Getting started
 
 ```bash
-dotnet restore
+git clone https://github.com/Younes-Mashmoul/IranMapProxy.git
+cd IranMapProxy
 dotnet run --project IranMapProxy/IranMapProxy.csproj
 ```
 
-سرویس روی `http://localhost:5000` اجرا می‌شود.
+Open <http://localhost:5000>. The listen address is configured in `appsettings.json` (`Kestrel:Endpoints`).
 
-## مسیرها
-
-| مسیر | روش | توضیح |
-|---|---|---|
-| `/` | GET | رابط نقشه |
-| `/tile/{z}/{x}/{y}` | GET | تایل نقشه با کش محلی |
-| `/health` | GET | بررسی سلامت سرویس |
-| `/api/cache-stats` | GET | تعداد و حجم تایل‌های کش‌شده |
-| `/api/clear-cache` | DELETE | پاک‌کردن کش تایل‌ها |
-
-## نکات انتشار
-
-پوشه `TileCache` در Git نگهداری نمی‌شود و هنگام اجرا به‌صورت خودکار ساخته می‌شود. تایل‌ها از OpenStreetMap دریافت می‌شوند؛ هنگام استفاده و انتشار سرویس، [سیاست استفاده از تایل‌های OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) و الزام attribution را رعایت کنید.
-
-## ساخت نسخه انتشار
+Publish a release build:
 
 ```bash
 dotnet publish IranMapProxy/IranMapProxy.csproj -c Release -o ./publish
 ```
 
-## مجوز
+A step-by-step deployment guide is in [`docs/`](docs/).
 
-برای این پروژه هنوز فایل مجوز تعیین نشده است. پیش از انتشار عمومی، مجوز مناسب پروژه را انتخاب و فایل `LICENSE` را اضافه کنید.
+## Tile usage policy
+
+Tiles come from OpenStreetMap. If you deploy this publicly, follow the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/) and keep the "© OpenStreetMap contributors" attribution visible. For heavy traffic, point the proxy at your own tile server or a commercial provider.
